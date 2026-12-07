@@ -179,3 +179,12 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# Fichiers de présentation de projet et fichiers temp
+*.pptx
+*.docx
+~*
+/prints présentation
+*.zip
+/Fichiers fournis OC
+catboost_info/
