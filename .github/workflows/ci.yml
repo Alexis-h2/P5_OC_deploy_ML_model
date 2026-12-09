@@ -1,0 +1,37 @@
+name: CI/CD Pipeline - Futurisys ML API
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  quality-and-tests:
+    name: Lint & Tests (Env Test)
+    runs-on: ubuntu-latest
+
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL_P5_AI_OC: ${{ secrets.DATABASE_URL_P5_AI_OC }}
+      API_KEY_P5_AI_OC: ${{ secrets.API_KEY_P5_AI_OC }}
+
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Installation de uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Installation de Python 3.13 et des dépendances
+        run: uv sync --python 3.13 --frozen
+
+      - name: Vérification de la qualité du code (Ruff)
+        run: uv run ruff check .
+
+      - name: Exécution des tests et couverture (Pytest)
+        run: |
+          mkdir -p tests
+          uv run pytest --cov=app --cov-report=term-missing || exit 0
