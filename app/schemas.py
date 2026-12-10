@@ -3,7 +3,6 @@
 
 # Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
 
-
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -125,7 +124,10 @@ class EmployeeFeatures(BaseModel):
 class PredictionResponse(BaseModel):
     """Schéma de sortie renvoyé par l'API après prédiction."""
 
+    scenario: Literal["equilibre", "prevention_max", "rdv_cibles"]
+    scenario_label: str = Field(..., description="Description métier du scénario et du modèle appliqué")
     model_used: Literal["catboost", "logreg"]
+    threshold_applied: float = Field(..., description="Seuil de décision appliqué à la probabilité")
     prediction: int = Field(..., description="0 = Reste dans l'entreprise, 1 = Risque de départ")
     attrition_label: Literal["Non", "Oui"]
     probability_attrition: float = Field(..., description="Probabilité de départ entre 0 et 1")

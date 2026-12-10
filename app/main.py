@@ -1,18 +1,17 @@
-# Il expose :
-# GET /health : vérifie que l'API est en ligne et quel environnement est actif (dev, test, prod).
-# POST /predict : envoie les 45 caractéristiques d'un employé pour obtenir en retour sa probabilité de départ (0 ou 1)
-# protégée par la clé secrète API-Key (vérifiée via settings.api_key_p5_ai_oc), avec un paramètre model_name permettant de tester aussi bien catboost que logreg.
-# Get / : page d'accueil orientant vers la documentation Swagger + health check. dit à FastAPI si demande d'adresse / en méthode HTTP, exécute root() et renvoie le dictionnaire Python converti en JSON
+# Point d'entrée principal de l'application web Futurisys.
+# Ce fichier définit les quatre adresses (pages/points d'accès) disponibles pour les utilisateurs RH et les outils de supervision :
+# - GET / : page d'accueil indiquant les liens utiles (documentation interactive, état du service, scénarios).
+# - GET /health : vérification rapide confirmant que le service est bien démarré et opérationnel.
+# - GET /scenarios : présentation des 3 stratégies RH configurées (modèles et seuils de décision associés).
+# - POST /predict : réception des 45 informations d'un collaborateur et renvoi de son risque de départ selon le scénario RH choisi (accès sécurisé par clé API).
 
 # Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
-
-from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Security, status
 from fastapi.security import APIKeyHeader
 
 from app.config import settings
-from app.ml import predict_attrition
+from app.ml import SCENARIOS_RH, ScenarioKey, predict_attrition
 from app.schemas import EmployeeFeatures, PredictionResponse
 
 app = FastAPI(
@@ -33,6 +32,7 @@ def verify_api_key(api_key: str | None = Security(api_key_header)) -> str:
         )
     return api_key
 
+
 @app.get("/", tags=["Monitoring"])
 def root() -> dict:
     """Message d'accueil orientant vers la documentation Swagger."""
@@ -40,7 +40,9 @@ def root() -> dict:
         "message": f"Bienvenue sur {settings.app_name}",
         "documentation": "/docs",
         "health": "/health",
+        "scenarios": "/scenarios",
     }
+
 
 @app.get("/health", tags=["Monitoring"])
 def health_check() -> dict:
@@ -49,19 +51,30 @@ def health_check() -> dict:
         "status": "ok",
         "app": settings.app_name,
         "environment": settings.environment,
-        "available_models": ["catboost", "logreg"],
+        "available_scenarios": list(SCENARIOS_RH.keys()),
     }
+
+
+@app.get("/scenarios", tags=["Monitoring"])
+def list_scenarios() -> dict:
+    """Affiche les 3 scénarios RH configurés avec leur modèle et leur seuil de décision."""
+    return SCENARIOS_RH
 
 
 @app.post("/predict", response_model=PredictionResponse, tags=["Prédiction"])
 def predict(
     employee: EmployeeFeatures,
-    model_name: Literal["catboost", "logreg"] = Query(
-        default="catboost",
-        description="Modèle à utiliser : 'catboost' (défaut) ou 'logreg'",
+    scenario: ScenarioKey = Query(
+        default="equilibre",
+        description=(
+            "Scénario RH à appliquer : "
+            "'equilibre' (Scénario A — Logistic Regression, seuil 62 %), "
+            "'prevention_max' (Scénario B — CatBoost affiné, seuil 39 %) ou "
+            "'rdv_cibles' (Scénario C — Logistic Regression, seuil 78 %)."
+        ),
     ),
     _: str = Depends(verify_api_key),
 ) -> PredictionResponse:
-    """Prédit le risque d'attrition pour un employé donné."""
-    result = predict_attrition(employee=employee, model_name=model_name)
+    """Prédit le risque d'attrition pour un employé donné selon le scénario RH sélectionné."""
+    result = predict_attrition(employee=employee, scenario=scenario)
     return PredictionResponse(**result)

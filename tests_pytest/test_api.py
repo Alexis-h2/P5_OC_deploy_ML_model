@@ -1,5 +1,5 @@
 # Tests unitaires pour l'API FastAPI de Futurisys. Utilise pytest et httpx (ASGITransport) pour simuler des requêtes HTTP vers les endpoints de l'API.
-# Vérifie les endpoints /health, Get / et /predict, ainsi que la gestion de l'authentification via la clé API (le code 200 pour succès, 401 pour non autorisé)
+# Vérifie les endpoints GET /, /health, /scenarios et POST /predict, ainsi que la gestion de l'authentification via la clé API (200 pour succès, 401 pour non autorisé).
 
 # Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
 
@@ -26,6 +26,17 @@ async def test_health_check():
 
 
 @pytest.mark.anyio
+async def test_list_scenarios():
+    async with get_async_client() as client:
+        response = await client.get("/scenarios")
+    assert response.status_code == 200
+    data = response.json()
+    assert "equilibre" in data
+    assert "prevention_max" in data
+    assert "rdv_cibles" in data
+
+
+@pytest.mark.anyio
 async def test_predict_unauthorized_without_key():
     async with get_async_client() as client:
         response = await client.post("/predict", json={})
@@ -40,7 +51,8 @@ async def test_root_endpoint():
 
 
 @pytest.mark.anyio
-async def test_predict_valid_employee():
+@pytest.mark.parametrize("scenario", ["equilibre", "prevention_max", "rdv_cibles"])
+async def test_predict_valid_employee(scenario: str):
     payload = {
         "age": 35,
         "revenu_mensuel": 4500,
@@ -90,8 +102,13 @@ async def test_predict_valid_employee():
     }
     headers = {"X-API-Key": settings.api_key_p5_ai_oc}
     async with get_async_client() as client:
-        response = await client.post("/predict", json=payload, headers=headers)
+        response = await client.post(
+            f"/predict?scenario={scenario}",
+            json=payload,
+            headers=headers,
+        )
     assert response.status_code == 200
     data = response.json()
+    assert data["scenario"] == scenario
     assert data["prediction"] in [0, 1]
     assert 0.0 <= data["probability_attrition"] <= 1.0

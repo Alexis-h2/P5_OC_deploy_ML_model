@@ -1,8 +1,7 @@
 # Charge les 2 modèles en mémoire et veille à ce que les colonnes du DataFrame envoyé à .predict() soient exactement dans le même ordre que lors de l'entraînement des modèles
-# Et envoie la prédiction et la probabilité d'attrition à l'API FastAPI pour affichage dans le front-end
+# Et envoie la prédiction et la probabilité d'attrition à l'API FastAPI selon le scénario RH sélectionné (equilibre, prevention_max, rdv_cibles)
 
 # Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
-
 
 from typing import Literal
 
@@ -67,23 +66,50 @@ models_registry = {
     "logreg": joblib.load(settings.logreg_model_path),
 }
 
+# Dictionnaire des 3 scénarios RH issus de l'optimisation des seuils (F1, F2, F0.5)
+SCENARIOS_RH = {
+    "equilibre": {
+        "label": "Scénario A — Meilleur équilibre (Logistic Regression, seuil 62 %)",
+        "model_key": "logreg",
+        "threshold": 0.62,  # Seuil du scénario
+    },
+    "prevention_max": {
+        "label": "Scénario B — Prévention maximale des départs (CatBoost affiné, seuil 39 %)",
+        "model_key": "catboost",
+        "threshold": 0.39,  # Seuil du scénario
+    },
+    "rdv_cibles": {
+        "label": "Scénario C — Minimisation des RDV RH (Logistic Regression, seuil 78 %)",
+        "model_key": "logreg",
+        "threshold": 0.78,  # Seuil du scénario
+    },
+}
+
+ScenarioKey = Literal["equilibre", "prevention_max", "rdv_cibles"]
+
 
 def predict_attrition(
     employee: EmployeeFeatures,
-    model_name: Literal["catboost", "logreg"] = "catboost",
+    scenario: ScenarioKey = "equilibre",
 ) -> dict:
-    """Convertit les données validées en DataFrame à 45 colonnes et exécute la prédiction."""
-    model = models_registry[model_name]
+    """Convertit les données validées en DataFrame à 45 colonnes et applique le modèle et le seuil du scénario RH."""
+    config_scenario = SCENARIOS_RH[scenario]
+    model_key = config_scenario["model_key"]
+    threshold = config_scenario["threshold"]
+    model = models_registry[model_key]
 
     # by_alias=True restaure les noms exacts avec accents, espaces et (%)
     data_dict = employee.model_dump(by_alias=True)
     df_input = pd.DataFrame([data_dict])[FEATURE_COLUMNS]
 
-    prediction = int(model.predict(df_input)[0])
     probability = float(model.predict_proba(df_input)[0][1])
+    prediction = int(probability >= threshold)
 
     return {
-        "model_used": model_name,
+        "scenario": scenario,
+        "scenario_label": config_scenario["label"],
+        "model_used": model_key,
+        "threshold_applied": threshold,
         "prediction": prediction,
         "attrition_label": "Oui" if prediction == 1 else "Non",
         "probability_attrition": round(probability, 4),
