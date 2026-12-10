@@ -1,3 +1,6 @@
+# Paramètres internes du programme (fichiers app), chemin de la database, chemins des modèles, clé API (si pas .env ou en ligne /secrets), nom de l'application,
+# environnement (dev/test/prod) et modèle par défaut (catboost/logreg)
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 

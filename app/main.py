@@ -4,9 +4,13 @@
 # protégée par la clé secrète API-Key (vérifiée via settings.api_key_p5_ai_oc), avec un paramètre model_name permettant de tester aussi bien catboost que logreg.
 # Get / : page d'accueil orientant vers la documentation Swagger + health check. dit à FastAPI si demande d'adresse / en méthode HTTP, exécute root() et renvoie le dictionnaire Python converti en JSON
 
+# Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
+
 from typing import Literal
+
 from fastapi import Depends, FastAPI, HTTPException, Query, Security, status
 from fastapi.security import APIKeyHeader
+
 from app.config import settings
 from app.ml import predict_attrition
 from app.schemas import EmployeeFeatures, PredictionResponse

@@ -1,3 +1,6 @@
+# Déclenche github actions sur les branches main et dev pour les push et pull requests
+# Donne les instructions pour l'installation de uv, Python 3.13 et des dépendances, déclenche Ruff (qualité du code) et Pytest (tests fonctionnels)
+
 name: CI/CD Pipeline - Futurisys ML API
 
 on:
@@ -32,6 +35,4 @@ jobs:
         run: uv run ruff check .
 
       - name: Exécution des tests et couverture (Pytest)
-        run: |
-          mkdir -p tests
-          uv run pytest --cov=app --cov-report=term-missing || exit 0
+        run: uv run pytest tests_pytest --cov=app --cov-report=term-missing

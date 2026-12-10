@@ -1,3 +1,4 @@
+# Configuration du projet : définit les métadonnées, les bibliothèques installées (uv) et les règles des outils (Ruff, Pytest).
 [project]
 name = "p5-oc-deploy_ml_model"
 version = "0.1.0"
@@ -5,7 +6,7 @@ description = "API de prédiction d'attrition RH pour Futurisys"
 readme = "README.md"
 requires-python = ">=3.13.17,<3.14"
 dependencies = [
-    "fastapi>=0.115.0,<1.0.0",
+    "fastapi>=0.120.0,<1.0.0",
     "uvicorn[standard]>=0.32.0,<1.0.0",
     "pydantic>=2.10.0,<3.0.0",
     "pydantic-settings>=2.6.0,<3.0.0",
@@ -27,3 +28,16 @@ dev = [
     "httpx>=0.28.0",
     "ruff>=0.8.0",
 ]
+
+# ["."] permet à Pytest de remonter au dossier racine après avoir regardé test_api pour trouver les .py
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+# Règles de qualité de code pour Ruff (longueur de ligne et tri des imports)
+[tool.ruff]
+line-length = 88
+
+# E501 pour ignorer les commentaires pédagogiques avec #
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]

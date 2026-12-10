@@ -423,7 +423,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "catboost", specifier = ">=1.2.10,<2.0.0" },
-    { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
+    { name = "fastapi", specifier = ">=0.120.0,<1.0.0" },
     { name = "imbalanced-learn", specifier = ">=0.14.2,<0.15.0" },
     { name = "joblib", specifier = ">=1.4.2,<2.0.0" },
     { name = "numpy", specifier = ">=2.1.0,<3.0.0" },

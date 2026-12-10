@@ -1,7 +1,11 @@
 # Schéma d'entrée validant les 45 features attendues par les modèles Futurisys.
 # Pydantic vérifie le type et les bornes de chaque donnée reçue et génère le formulaire visuel dans /docs
 
+# Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
+
+
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 

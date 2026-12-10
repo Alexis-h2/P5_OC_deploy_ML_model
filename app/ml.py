@@ -1,8 +1,14 @@
 # Charge les 2 modèles en mémoire et veille à ce que les colonnes du DataFrame envoyé à .predict() soient exactement dans le même ordre que lors de l'entraînement des modèles
+# Et envoie la prédiction et la probabilité d'attrition à l'API FastAPI pour affichage dans le front-end
+
+# Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
+
 
 from typing import Literal
+
 import joblib
 import pandas as pd
+
 from app.config import settings
 from app.schemas import EmployeeFeatures
 
