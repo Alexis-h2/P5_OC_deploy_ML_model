@@ -9,10 +9,23 @@
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Security, status
 from fastapi.security import APIKeyHeader
+from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.database import Base, engine, get_db
 from app.ml import SCENARIOS_RH, ScenarioKey, predict_attrition
+from app.model_postgresql import PredictionRequest, PredictionResult
 from app.schemas import EmployeeFeatures, PredictionResponse
+
+# Garantit que les tables SQL existent dès le chargement de l'application (utile pour la CI/CD et les tests)
+Base.metadata.create_all(bind=engine)
+
+# Mapping entre les noms exacts des colonnes SQL (avec accents/espaces/%) et les attributs Python de PredictionRequest
+COLUMN_TO_ATTR = {
+    col.name: attr_name
+    for attr_name, col in PredictionRequest.__mapper__.columns.items()
+    if attr_name not in {"id", "created_at", "scenario"}
+}
 
 app = FastAPI(
     title=settings.app_name,
@@ -24,57 +37,73 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def verify_api_key(api_key: str | None = Security(api_key_header)) -> str:
-    """Vérifie que l'en-tête X-API-Key correspond à la clé configurée."""
+    """Vérifie la clé API fournie dans l'en-tête HTTP X-API-Key."""
     if not api_key or api_key != settings.api_key_p5_ai_oc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Clé API invalide ou manquante dans l'en-tête X-API-Key.",
+            detail="Clé API invalide ou manquante.",
         )
     return api_key
 
 
-@app.get("/", tags=["Monitoring"])
-def root() -> dict:
-    """Message d'accueil orientant vers la documentation Swagger."""
+@app.get("/")
+def root() -> dict[str, str]:
+    """Page d'accueil de l'API."""
     return {
-        "message": f"Bienvenue sur {settings.app_name}",
+        "message": "Bienvenue sur l'API de prédiction d'attrition Futurisys.",
         "documentation": "/docs",
         "health": "/health",
         "scenarios": "/scenarios",
     }
 
 
-@app.get("/health", tags=["Monitoring"])
-def health_check() -> dict:
-    """Vérifie l'état de santé de l'API."""
-    return {
-        "status": "ok",
-        "app": settings.app_name,
-        "environment": settings.environment,
-        "available_scenarios": list(SCENARIOS_RH.keys()),
-    }
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    """Vérifie que le service est opérationnel."""
+    return {"status": "ok", "environment": settings.environment}
 
 
-@app.get("/scenarios", tags=["Monitoring"])
-def list_scenarios() -> dict:
-    """Affiche les 3 scénarios RH configurés avec leur modèle et leur seuil de décision."""
+@app.get("/scenarios")
+def list_scenarios() -> dict[str, dict[str, str | float]]:
+    """Retourne les 3 scénarios RH configurés avec leur modèle et leur seuil de décision."""
     return SCENARIOS_RH
 
 
-@app.post("/predict", response_model=PredictionResponse, tags=["Prédiction"])
+@app.post("/predict", response_model=PredictionResponse)
 def predict(
     employee: EmployeeFeatures,
     scenario: ScenarioKey = Query(
         default="equilibre",
-        description=(
-            "Scénario RH à appliquer : "
-            "'equilibre' (Scénario A — Logistic Regression, seuil 62 %), "
-            "'prevention_max' (Scénario B — CatBoost affiné, seuil 39 %) ou "
-            "'rdv_cibles' (Scénario C — Logistic Regression, seuil 78 %)."
-        ),
+        description="Stratégie RH à appliquer (equilibre, prevention_max, rdv_cibles).",
     ),
-    _: str = Depends(verify_api_key),
+    _api_key: str = Depends(verify_api_key),
+    db: Session = Depends(get_db),
 ) -> PredictionResponse:
-    """Prédit le risque d'attrition pour un employé donné selon le scénario RH sélectionné."""
-    result = predict_attrition(employee=employee, scenario=scenario)
+    """Prédit le risque de départ d'un collaborateur et enregistre la requête et le résultat en base."""
+    payload = employee.model_dump(by_alias=True)
+    result = predict_attrition(employee, scenario=scenario)
+
+    # Enregistrement des données d'entrée dans prediction_requests
+    request_kwargs = {
+        attr_name: payload[col_name]
+        for col_name, attr_name in COLUMN_TO_ATTR.items()
+        if col_name in payload
+    }
+    db_request = PredictionRequest(scenario=scenario, **request_kwargs)
+    db.add(db_request)
+    db.flush()
+
+    # Enregistrement du résultat de prédiction dans prediction_results
+    db_result = PredictionResult(
+        request_id=db_request.id,
+        scenario_label=result["scenario_label"],
+        model_used=result["model_used"],
+        threshold_applied=result["threshold_applied"],
+        prediction=result["prediction"],
+        attrition_label=result["attrition_label"],
+        probability_attrition=result["probability_attrition"],
+    )
+    db.add(db_result)
+    db.commit()
+
     return PredictionResponse(**result)
