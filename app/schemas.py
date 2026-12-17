@@ -1,5 +1,6 @@
 # Schéma d'entrée validant les 45 features attendues par les modèles Futurisys.
 # Pydantic vérifie le type et les bornes de chaque donnée reçue et génère le formulaire visuel dans /docs
+# Les bornes des variables dérivées sont des bornes de plausibilité : plus larges que le dataset d'entraînement, elles servent à rejeter les valeurs aberrantes (faute de frappe, mauvaise unité) sans refuser de vrais collaborateurs.
 
 # Ne pas oublier la norme PEP8 pour python, notamment pour les imports : d'abord librairies standard, puis librairies tierces, puis modules locaux. espace entre chaque bloc
 
@@ -13,6 +14,9 @@ class EmployeeFeatures(BaseModel):
 
     model_config = ConfigDict(
         populate_by_name=True,
+        # extra="forbid" : un champ inconnu (ex. faute de frappe sur un nom) provoque
+        # une erreur 422 au lieu d'être ignoré en silence.
+        extra="forbid",
         json_schema_extra={
             "example": {
                 "age": 35,
@@ -36,11 +40,14 @@ class EmployeeFeatures(BaseModel):
                 "annees_depuis_la_derniere_promotion": 1,
                 "annees_sous_responsable_actuel": 3,
                 "ratio_salaire_median_echelon": 1.05,
-                "stabilite_manageriale": 0.75,
+                # 3 / (4 + 1) = 0.6 (annees_sous_responsable / (annees_poste + 1))
+                "stabilite_manageriale": 0.6,
                 "usure_heures_sup": 0.0,
                 "ratio_heures_sup_salaire": 0.0,
-                "poste_a_risque": 0,
-                "pression_trajet": 8.0,
+                # Consultant fait partie des postes à risque
+                "poste_a_risque": 1,
+                # Calculé seulement si déplacement fréquent (valeur 2), sinon 0
+                "pression_trajet": 0.0,
                 "sans_pee": 0,
                 "nb_insatisfactions": 0,
                 "statut_marital_Divorcé(e)": 0,
@@ -64,6 +71,7 @@ class EmployeeFeatures(BaseModel):
         },
     )
 
+    # --- Données brutes du collaborateur ---
     age: int = Field(..., ge=18, le=75)
     revenu_mensuel: float = Field(..., gt=0)
     nombre_experiences_precedentes: int = Field(..., ge=0)
@@ -76,24 +84,37 @@ class EmployeeFeatures(BaseModel):
     satisfaction_employee_equilibre_pro_perso: int = Field(..., ge=1, le=4)
     note_evaluation_actuelle: int = Field(..., ge=1, le=5)
     heure_supplementaires: int = Field(..., ge=0, le=1)
+    # Une augmentation n'est pas négative et ne dépasse pas 100 % (dataset : 11 à 25)
     augmentation_salaire_precedente_pct: float = Field(
-        ..., alias="augmentation_salaire_precedente_(%)"
+        ..., alias="augmentation_salaire_precedente_(%)", ge=0, le=100
     )
     nombre_participation_pee: int = Field(..., ge=0)
     nb_formations_suivies: int = Field(..., ge=0)
-    distance_domicile_travail: float = Field(..., ge=0)
+    # Distance en km, plafonnée à une valeur plausible
+    distance_domicile_travail: float = Field(..., ge=0, le=200)
     niveau_education: int = Field(..., ge=1, le=5)
+    # 0 = Aucun, 1 = Occasionnel, 2 = Fréquent
     frequence_deplacement: int = Field(..., ge=0, le=2)
     annees_depuis_la_derniere_promotion: int = Field(..., ge=0)
     annees_sous_responsable_actuel: int = Field(..., ge=0)
-    ratio_salaire_median_echelon: float
-    stabilite_manageriale: float
-    usure_heures_sup: float
-    ratio_heures_sup_salaire: float
+
+    # --- Variables dérivées (feature engineering) ---
+    # revenu / médiane de l'échelon : strictement positif (dataset : 0.38 à 1.87)
+    ratio_salaire_median_echelon: float = Field(..., gt=0, le=10)
+    # annees_sous_responsable / (annees_poste + 1) : peut dépasser 1 (dataset : 0 à 12)
+    stabilite_manageriale: float = Field(..., ge=0, le=40)
+    # heure_sup (0/1) * (5 - satisfaction équilibre, de 1 à 4) : de 0 à 4
+    usure_heures_sup: float = Field(..., ge=0, le=4)
+    # heure_sup (0/1) / log(1 + revenu) : toujours inférieur à 1 (dataset : 0 à 0.145)
+    ratio_heures_sup_salaire: float = Field(..., ge=0, le=1)
     poste_a_risque: int = Field(..., ge=0, le=1)
-    pression_trajet: float
+    # déplacement fréquent (0/1) * distance : même plafond que la distance
+    pression_trajet: float = Field(..., ge=0, le=200)
     sans_pee: int = Field(..., ge=0, le=1)
-    nb_insatisfactions: int = Field(..., ge=0)
+    # Nombre de notes de satisfaction <= 2 parmi 4 dimensions : de 0 à 4
+    nb_insatisfactions: int = Field(..., ge=0, le=4)
+
+    # --- Variables catégorielles encodées en 0/1 ---
     statut_marital_divorce: int = Field(..., alias="statut_marital_Divorcé(e)", ge=0, le=1)
     statut_marital_marie: int = Field(..., alias="statut_marital_Marié(e)", ge=0, le=1)
     departement_consulting: int = Field(..., alias="departement_Consulting", ge=0, le=1)
