@@ -34,9 +34,7 @@ Règle : aucun push direct sur main.
 
 2. Messages de commit
 
-Format : type: description courte à l'impératif ou au présent
-
-TypeUsagefeatnouvelle fonctionnalitéfixcorrection de bugtestajout ou modification de testsdocsdocumentationchoremaintenance, dépendances, configurationrefactorréécriture sans changement de comportement
+Format : type: description courte
 
 Exemples :
 
