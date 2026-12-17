@@ -1,5 +1,6 @@
 # Déclenche github actions sur les branches main et dev pour les push et pull requests
 # Donne les instructions pour l'installation de uv, Python 3.13 et des dépendances, déclenche Ruff (qualité du code) et Pytest (tests fonctionnels)
+# --cov-report=term-missing rapport de couverture dans le terminal != --cov-report=html rapport de couverture dans un fichier html
 
 name: CI/CD Pipeline - Futurisys ML API
 
@@ -35,4 +36,19 @@ jobs:
         run: uv run ruff check .
 
       - name: Exécution des tests et couverture (Pytest)
-        run: uv run pytest tests_pytest --cov=app --cov-report=term-missing
+        run: >
+          uv run pytest tests_pytest
+          --cov=app
+          --cov-report=term-missing
+          --cov-report=html
+          --cov-report=xml
+
+      - name: Conservation du rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-couverture
+          path: |
+            htmlcov/
+            coverage.xml
+          if-no-files-found: error
+          retention-days: 30
