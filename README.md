@@ -65,8 +65,8 @@ Prérequis : [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/) et Po
 
 ```bash
 # 1. Récupérer le projet
-git clone <URL_DU_DEPOT>
-cd <NOM_DU_DOSSIER>
+git clone <https://github.com/Alexis-h2/P5_OC_deploy_ML_model.git>
+cd <P5_OC_deploy_ML_model>
 
 # 2. Installer Python 3.13 et les dépendances à partir de uv.lock
 uv sync
