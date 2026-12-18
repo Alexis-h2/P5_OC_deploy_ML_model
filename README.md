@@ -6,39 +6,43 @@ L'API reçoit les 45 caractéristiques d'un collaborateur et renvoie sa prédict
 
 ## Sommaire
 
-1. [Technologies](#technologies)
+1. [Technologies et choix techniques](#technologies-et-choix-techniques)
 2. [Structure du projet](#structure-du-projet)
 3. [Installation](#installation)
-4. [Configuration et sécurité](#configuration-et-sécurité)
-5. [Base de données PostgreSQL](#base-de-données-postgresql)
-6. [Lancer l'API](#lancer-lapi)
-7. [Endpoints et exemple d'appel](#endpoints-et-exemple-dappel)
-8. [Traitement et stockage des données](#traitement-et-stockage-des-données)
-9. [Tests et couverture](#tests-et-couverture)
-10. [Environnements](#environnements)
-11. [Workflow Git et CI](#workflow-git-et-ci)
-12. [Documentation du modèle](#documentation-du-modèle)
-13. [Maintenance du modèle](#maintenance-du-modèle)
-14. [Exploitation analytique](#exploitation-analytique)
-15. [Limites du projet](#limites-du-projet)
+4. [Configuration](#configuration)
+5. [Authentification et sécurité](#authentification-et-sécurité)
+6. [Base de données PostgreSQL](#base-de-données-postgresql)
+7. [Lancer l'API](#lancer-lapi)
+8. [Endpoints et exemple d'appel](#endpoints-et-exemple-dappel)
+9. [Traitement et stockage des données](#traitement-et-stockage-des-données)
+10. [Tests et couverture](#tests-et-couverture)
+11. [Environnements](#environnements)
+12. [Workflow Git et CI](#workflow-git-et-ci)
+13. [Documentation du modèle](#documentation-du-modèle)
+14. [Maintenance du modèle](#maintenance-du-modèle)
+15. [Exploitation analytique](#exploitation-analytique)
+16. [Limites du projet](#limites-du-projet)
+17. [Perspectives vers une mise en production](#perspectives-vers-une-mise-en-production)
 
-## Technologies
+## Technologies et choix techniques
 
-| Outil | Rôle |
-|---|---|
-| Python 3.13 | Langage |
-| uv | Gestion de l'environnement et des dépendances (`pyproject.toml` + `uv.lock`) |
-| FastAPI | API web et documentation Swagger/OpenAPI intégrée |
-| Pydantic | Validation des données d'entrée |
-| SQLAlchemy | ORM pour la base de données |
-| PostgreSQL | Base de données (développement et production) |
-| SQLite (en mémoire) | Base de données des tests automatisés |
-| CatBoost, scikit-learn | Modèles de Machine Learning |
-| Pytest, pytest-cov | Tests et couverture |
-| Ruff | Qualité et style du code |
-| GitHub Actions | Intégration continue |
+| Outil | Rôle | Pourquoi ce choix |
+|---|---|---|
+| Python 3.13 | Langage | Langage de l'écosystème Machine Learning utilisé dans la formation |
+| uv | Gestion de l'environnement et des dépendances | Rapide, et `uv.lock` rend l'installation reproductible |
+| FastAPI | API web | Documentation Swagger/OpenAPI générée automatiquement, validation intégrée, performances |
+| Pydantic | Validation des données d'entrée | Types, bornes et champs obligatoires déclarés dans un schéma unique |
+| SQLAlchemy | ORM | Évite d'écrire le SQL à la main et permet de changer de moteur (PostgreSQL ou SQLite) |
+| PostgreSQL | Base de données (développement et production) | Base relationnelle robuste, avec clés étrangères et contraintes |
+| SQLite (en mémoire) | Base des tests automatisés | Rapide, sans serveur, isolée à chaque test |
+| CatBoost, scikit-learn | Modèles de Machine Learning | Modèles issus du projet d'entraînement précédent |
+| Pytest, pytest-cov | Tests et couverture | Standard Python, fixtures et paramétrage |
+| Ruff | Qualité et style du code | Rapide, remplace plusieurs outils (lint, tri des imports) |
+| GitHub Actions | Intégration continue | Intégré au dépôt, gratuit pour un dépôt public |
 
-**Pourquoi `pyproject.toml` + `uv.lock` plutôt qu'un `requirements.txt` ?** Le fichier `pyproject.toml` déclare les dépendances et la configuration des outils. Le fichier `uv.lock` fige les versions exactes, ce qui rend l'installation reproductible sur toutes les machines et dans la CI.
+**Pourquoi `pyproject.toml` + `uv.lock` plutôt qu'un `requirements.txt` ?** Le fichier `pyproject.toml` déclare les dépendances et la configuration des outils. Le fichier `uv.lock` fige les versions exactes, ce qui rend l'installation identique sur toutes les machines et dans la CI. C'est l'équivalent moderne d'un `requirements.txt`.
+
+**Pourquoi SQLite pour les tests et PostgreSQL ailleurs ?** Les tests doivent être rapides, reproductibles et exécutables dans la CI sans serveur de base de données. SQLAlchemy permet de changer de moteur sans modifier le code de l'API.
 
 ## Structure du projet
 
@@ -52,13 +56,16 @@ L'API reçoit les 45 caractéristiques d'un collaborateur et renvoie sa prédict
     │   └── ml.py                 # Chargement des modèles et prédiction
     ├── models/                   # Modèles entraînés (.joblib)
     ├── data/                     # Jeu de données (df_attrition_final.csv, données brutes)
-    ├── scripts_postgreSQL/       # Script de création de la base (init_db.py)
+    ├── docs/images/              # Schéma de la base de données
+    ├── scripts_postgreSQL/       # Scripts de la base (init_db.py, creer_utilisateur_api.sql)
     ├── tests_pytest/             # Tests automatiques
     │   ├── conftest.py           # Fixtures partagées (base SQLite de test)
     │   ├── test_api.py           # Tests fonctionnels (cas nominaux, persistance)
     │   ├── test_api_erreurs.py   # Tests d'erreurs et de cas limites
-    │   └── test_unitaires.py     # Tests unitaires (ml.py, database.py)
+    │   ├── test_unitaires.py     # Tests unitaires (ml.py, database.py)
+    │   └── test_integrite_bdd.py # Tests d'intégrité de la base (rollback, contraintes)
     ├── .github/workflows/        # Pipeline CI (ci.yml)
+    ├── .env.example              # Modèle de fichier .env, sans secret
     ├── CONTRIBUTING.md           # Conventions de code, de commits et de branches
     ├── pyproject.toml            # Dépendances et configuration des outils
     ├── uv.lock                   # Versions exactes des dépendances
@@ -77,13 +84,13 @@ Prérequis : [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/) et Po
 
     uv sync
 
-## Configuration et sécurité
+## Configuration
 
-Créer un fichier `.env` à la racine du projet. Ce fichier est ignoré par Git et ne doit **jamais** être publié.
+Copier le fichier `.env.example` en `.env` à la racine du projet, puis remplacer les valeurs. Le fichier `.env` est ignoré par Git et ne doit **jamais** être publié.
 
     ENVIRONMENT=dev
-    DATABASE_URL_P5_AI_OC=postgresql+psycopg://utilisateur:motdepasse@localhost:5432/futurisys_db
-    API_KEY_P5_AI_OC=une-cle-secrete-longue-et-unique
+    DATABASE_URL_P5_AI_OC=postgresql+psycopg://futurisys_api:CHANGER_LE_MOT_DE_PASSE@localhost:5432/futurisys_db
+    API_KEY_P5_AI_OC=CHANGER_LA_CLE_SECRETE
 
 | Variable | Rôle |
 |---|---|
@@ -93,13 +100,44 @@ Créer un fichier `.env` à la racine du projet. Ce fichier est ignoré par Git 
 
 Les chemins des modèles (`CATBOOST_MODEL_PATH`, `LOGREG_MODEL_PATH`) ont une valeur par défaut dans `app/config.py` et peuvent être surchargés dans le `.env`.
 
-### Authentification et bonnes pratiques de sécurité
+**Important :** `app/config.py` contient des valeurs par défaut publiques (dont une clé de développement). Elles ne servent qu'à éviter un plantage en local : hors tests, la clé API et l'URL de la base doivent toujours être définies dans le `.env`.
+
+## Authentification et sécurité
+
+### Authentification de l'API
 
 - L'endpoint `/predict` est protégé par une **clé API** transmise dans l'en-tête HTTP `X-API-Key`. Sans clé, ou avec une clé incorrecte, l'API répond `401`.
-- Il n'y a pas de gestion d'utilisateurs ni de mots de passe dans l'API : aucun hachage de mot de passe n'est donc nécessaire.
-- Les secrets (clé API, URL de base de données) sont stockés dans le fichier `.env` en local, et dans les secrets GitHub (*Settings → Secrets and variables → Actions*) pour la CI.
-- Le fichier `.env` est dans le `.gitignore`. Les valeurs par défaut de `config.py` servent uniquement au développement local : en production, utiliser une clé et un mot de passe différents.
-- Recommandé : utiliser un utilisateur PostgreSQL dédié à l'API, avec des droits limités, plutôt que l'utilisateur `postgres`.
+- Les endpoints `/`, `/health` et `/scenarios` sont publics : ils ne manipulent aucune donnée sensible.
+- Il n'y a pas de comptes utilisateurs dans l'API, donc aucun mot de passe applicatif n'est stocké et aucun hachage n'est nécessaire. La clé est lue dans l'environnement et n'est jamais écrite dans le code.
+- Le mot de passe du rôle PostgreSQL est géré par PostgreSQL, qui le stocke sous forme hachée (SCRAM-SHA-256 par défaut dans les versions récentes).
+
+### Gestion des accès à la base de données
+
+L'API ne se connecte pas avec le super-utilisateur `postgres` mais avec un rôle dédié, `futurisys_api`, selon le principe du moindre privilège :
+
+| Objet | Droits de `futurisys_api` |
+|---|---|
+| Table `employees` | Lecture seule (`SELECT`) |
+| Tables `prediction_requests` et `prediction_results` | Lecture et insertion (`SELECT`, `INSERT`) |
+| Séquences des identifiants des deux tables de prédiction | `USAGE`, `SELECT` |
+| Suppression, modification, création ou suppression de tables | Aucun droit |
+
+Le script `scripts_postgreSQL/creer_utilisateur_api.sql` documente cette configuration. Il contient un mot de passe factice à remplacer avant exécution. Un test manuel a vérifié qu'une suppression sur `employees` avec ce rôle est refusée (« droit refusé pour la table employees »).
+
+L'initialisation de la base (`init_db.py`) crée des tables : c'est une opération d'administrateur, à lancer avec un compte disposant de ces droits. L'utilisation courante de l'API se fait ensuite avec `futurisys_api`.
+
+### Gestion des secrets
+
+- En local : fichier `.env`, présent dans le `.gitignore`. Seul `.env.example`, qui ne contient aucun secret, est versionné.
+- Dans la CI : secrets du dépôt GitHub (*Settings → Secrets and variables → Actions*). Les tests tournent avec SQLite en mémoire et n'utilisent aucune base réelle.
+- L'historique Git a été vérifié : aucun mot de passe n'y figure.
+
+### Données personnelles et RGPD
+
+- Les données RH sont des données sensibles. Le jeu de données du projet est fictif et ne contient ni nom ni identifiant direct.
+- Principe de minimisation : seules les variables nécessaires au modèle sont enregistrées dans `prediction_requests`.
+- Une prédiction est une aide à la décision. Elle ne doit jamais constituer à elle seule une décision RH, qui reste humaine.
+- En usage réel, il faudrait définir une base légale, une durée de conservation des requêtes et une procédure d'accès et de suppression.
 
 ## Base de données PostgreSQL
 
@@ -113,47 +151,35 @@ Les chemins des modèles (`CATBOOST_MODEL_PATH`, `LOGREG_MODEL_PATH`) ont une va
 
 ### Schéma
 
-```mermaid
-erDiagram
-    EMPLOYEES {
-        integer id PK
-    }
-    PREDICTION_REQUESTS {
-        integer id PK
-        datetime created_at
-        string scenario
-    }
-    PREDICTION_RESULTS {
-        integer id PK
-        integer request_id FK
-        string scenario_label
-        string model_used
-        float threshold_applied
-        integer prediction
-        string attrition_label
-        float probability_attrition
-    }
-    PREDICTION_REQUESTS ||--o| PREDICTION_RESULTS : "possède"
-```
+![Schéma de la base de données](docs/images/schema_bdd.png)
 
-Le schéma simplifié ci-dessus omet les colonnes de variables (45 par table d'entrée). La table `employees` est indépendante : elle sert de jeu de données de référence.
+Relations et contraintes :
+
+- `prediction_results.request_id` est une clé étrangère vers `prediction_requests.id`.
+- `request_id` porte une contrainte d'unicité : une requête possède au plus un résultat. Ce choix traduit le fonctionnement de l'API, où chaque appel à `/predict` produit exactement une prédiction.
+- Les colonnes sont `NOT NULL`, sauf `employees.attrition`.
+- La table `employees` est indépendante : elle sert de jeu de données de référence. Les prédictions concernent de nouveaux profils envoyés à l'API.
+
+Volume : chaque appel écrit une ligne par table de prédiction. Les clés primaires sont indexées, ainsi que `request_id` grâce à sa contrainte d'unicité. En cas de forte volumétrie, un index sur `created_at` et `scenario` serait ajouté pour les analyses.
 
 ### Création de la base et insertion du dataset
 
 1. Créer une base vide nommée `futurisys_db` dans PostgreSQL (avec pgAdmin ou `psql`).
-2. Renseigner `DATABASE_URL_P5_AI_OC` dans le `.env`.
+2. Renseigner `DATABASE_URL_P5_AI_OC` dans le `.env` avec un compte autorisé à créer des tables.
 3. Lancer le script d'initialisation depuis la racine du projet, avec `ENVIRONMENT=dev` (ne pas utiliser `test`, qui cible SQLite en mémoire) :
 
         uv run python -m scripts_postgreSQL.init_db
 
-Le script :
+4. Créer ensuite le rôle dédié avec `scripts_postgreSQL/creer_utilisateur_api.sql` (après avoir remplacé le mot de passe), puis mettre son identifiant dans le `.env`.
+
+Le script `init_db.py` :
 
 - crée les 3 tables si elles n'existent pas ;
 - importe le CSV dans `employees` ;
 - peut être relancé sans danger : si `employees` contient déjà des lignes, l'import est ignoré, donc sans doublons ;
 - annule l'import (`rollback`) en cas d'erreur.
 
-### Vérifier la traçabilité
+### Exemples d'entrées et vérification de la traçabilité
 
 Requête SQL à lancer dans pgAdmin pour relier chaque requête à son résultat :
 
@@ -170,6 +196,8 @@ Prérequis : PostgreSQL démarré, tables créées, fichier `.env` renseigné.
 - API : http://127.0.0.1:8000
 - Documentation interactive (Swagger) : http://127.0.0.1:8000/docs
 - Documentation alternative (ReDoc) : http://127.0.0.1:8000/redoc
+
+Dans Swagger, cliquer sur **Authorize**, saisir la valeur de `API_KEY_P5_AI_OC`, puis tester `POST /predict`.
 
 ## Endpoints et exemple d'appel
 
@@ -192,12 +220,12 @@ La prédiction vaut 1 si la probabilité d'attrition est supérieure ou égale a
 
 ### Exemple d'appel
 
-Dans Swagger (`/docs`) : cliquer sur `POST /predict`, puis **Try it out**, renseigner l'en-tête `X-API-Key` et le corps de requête (un exemple est pré-rempli), puis **Execute**.
+Dans Swagger (`/docs`) : cliquer sur `POST /predict`, puis **Try it out**. Un corps de requête d'exemple est pré-rempli. Cliquer sur **Execute**.
 
-Avec curl (le corps complet comporte 45 champs, voir l'exemple pré-rempli dans Swagger) :
+Avec curl (le corps complet comporte 45 champs, voir l'exemple pré-rempli dans Swagger, à enregistrer dans `employe.json`) :
 
     curl -X POST "http://127.0.0.1:8000/predict?scenario=equilibre" \
-      -H "X-API-Key: une-cle-secrete-longue-et-unique" \
+      -H "X-API-Key: VOTRE_CLE_API" \
       -H "Content-Type: application/json" \
       -d @employe.json
 
@@ -221,7 +249,7 @@ Réponse (les valeurs dépendent du collaborateur) :
 | 401 | Clé API absente ou invalide |
 | 422 | Données invalides : champ manquant, champ inconnu, mauvais type, valeur hors bornes, scénario inconnu |
 
-La validation est faite par Pydantic (`app/schemas.py`) : types, bornes (par exemple `age` entre 18 et 75, satisfactions entre 1 et 4, indicateurs 0 ou 1) et champs obligatoires. Les champs inconnus sont refusés (`extra="forbid"`).
+La validation est faite par Pydantic (`app/schemas.py`) : types, bornes (par exemple `age` entre 18 et 75, satisfactions entre 1 et 4, indicateurs 0 ou 1) et champs obligatoires. Les champs inconnus sont refusés (`extra="forbid"`). Les bornes des variables dérivées sont des bornes de plausibilité, volontairement plus larges que les valeurs du jeu d'entraînement.
 
 Les 45 variables doivent être fournies **déjà calculées**, y compris les variables dérivées :
 
@@ -233,6 +261,10 @@ Les 45 variables doivent être fournies **déjà calculées**, y compris les var
 - `pression_trajet` = déplacements fréquents (0 ou 1) × distance domicile-travail ;
 - `sans_pee` = 1 si aucune participation au PEE, sinon 0 ;
 - `nb_insatisfactions` = nombre de notes de satisfaction inférieures ou égales à 2 (de 0 à 4).
+
+Les variables catégorielles (poste, département, statut marital, domaine d'étude) sont encodées en colonnes 0/1, avec une modalité de référence dont toutes les colonnes valent 0. Par exemple, pour le poste, 8 colonnes décrivent 9 postes. Dans la base `employees`, les 292 collaborateurs ayant les 8 colonnes `poste_...` à 0 ont tous `poste_a_risque = 1`, ce qui est cohérent avec la liste ci-dessus.
+
+`frequence_deplacement` est encodée ainsi : 0 = Aucun, 1 = Occasionnel, 2 = Fréquent.
 
 ## Traitement et stockage des données
 
@@ -246,19 +278,22 @@ Parcours d'une requête `POST /predict` :
 6. La requête est enregistrée dans `prediction_requests`, puis le résultat dans `prediction_results` (lié par `request_id`).
 7. La transaction est validée (`commit`) et la réponse JSON est renvoyée.
 
-Remarque : la prédiction est calculée avant l'écriture en base, puis les deux sont enregistrées dans la même transaction. Si l'enregistrement échoue, l'API renvoie une erreur et rien n'est conservé.
+La prédiction est calculée avant l'écriture en base. Les deux enregistrements sont ensuite faits dans une même transaction : si l'écriture du résultat échoue, la requête est annulée aussi, et la base ne contient jamais de requête sans résultat. Ce comportement est vérifié par un test (`test_integrite_bdd.py`). Une requête refusée par la validation (422) n'écrit rien en base.
 
 ## Tests et couverture
 
 Les tests utilisent une base SQLite en mémoire : aucun serveur PostgreSQL n'est nécessaire. Une fixture (`conftest.py`) crée des tables vierges avant chaque test et les supprime après, pour garantir l'isolation et la reproductibilité.
 
-### Contenu de la suite (58 tests)
+### Contenu de la suite (62 tests)
 
-| Fichier | Type | Contenu |
-|---|---|---|
-| `test_api.py` | Fonctionnel | Endpoints, authentification, prédiction sur les 3 scénarios, persistance en base |
-| `test_api_erreurs.py` | Fonctionnel | Champ manquant, champ inconnu, valeurs hors bornes, valeurs limites, mauvais type, scénario inconnu, mauvaise clé API, aucune écriture en base si requête refusée, cohérence entre `schemas.py` et `ml.py`, reproductibilité |
-| `test_unitaires.py` | Unitaire | `predict_attrition` (seuils avec un faux modèle, ordre des 45 colonnes, arrondi, scénario inconnu) et `get_db` (session fournie puis fermée) |
+| Fichier | Type | Tests | Contenu |
+|---|---|---|---|
+| `test_api.py` | Fonctionnel | 8 | Endpoints, authentification, prédiction sur les 3 scénarios, persistance en base |
+| `test_api_erreurs.py` | Fonctionnel | 32 | Champ manquant, champ inconnu, valeurs hors bornes, valeurs limites, mauvais type, scénario inconnu, mauvaise clé API, aucune écriture si requête refusée, cohérence entre `schemas.py` et `ml.py`, reproductibilité |
+| `test_unitaires.py` | Unitaire | 18 | `predict_attrition` (seuils avec un faux modèle, ordre des 45 colonnes, arrondi, scénario inconnu) et `get_db` (session fournie puis fermée) |
+| `test_integrite_bdd.py` | Intégrité | 4 | Rollback si l'écriture du résultat échoue, aucune trace après un 422, unicité de `request_id`, contrainte `NOT NULL` |
+
+L'API n'expose aucune suppression : la base est conçue pour conserver l'historique des échanges avec le modèle. Le rôle `futurisys_api` n'a d'ailleurs pas le droit de supprimer.
 
 ### Lancer les tests
 
@@ -284,12 +319,12 @@ Couverture totale : **99 %**. La seule zone non couverte est la branche PostgreS
 
 | | **test** | **dev** | **prod** |
 |---|---|---|---|
-| Où | CI GitHub et tests locaux | Poste du développeur | Serveur de déploiement (non automatisé) |
+| Où | CI GitHub et tests locaux | Poste du développeur | Cible future, non déployée |
 | `ENVIRONMENT` | `test` | `dev` | `prod` |
 | Base de données | SQLite en mémoire | PostgreSQL local | PostgreSQL de production |
 | Configuration | Variables du workflow | Fichier `.env` | Variables d'environnement ou secrets de la plateforme |
 
-Ne pas confondre la branche Git `dev` et l'environnement `dev` : l'une est un nom dans Git, l'autre un lieu d'exécution de l'application.
+Ne pas confondre la branche Git `dev` et l'environnement `dev` : l'une est un nom dans Git, l'autre un lieu d'exécution de l'application. Dans le code actuel, `prod` utilise la même connexion PostgreSQL que `dev`, avec une URL et des secrets différents.
 
 ## Workflow Git et CI
 
@@ -313,25 +348,27 @@ Les règles complètes (nommage, commits, Pull Requests, style de code) sont dan
 
 Le pipeline dure environ 30 secondes. Les secrets sont lus depuis les secrets du dépôt GitHub, jamais écrits dans le code.
 
-**Déploiement :** l'API est déployée localement avec Uvicorn. Le workflow actuel automatise la validation (CI) mais ne déclenche pas de déploiement distant.
+**Déploiement :** l'API est déployée localement avec Uvicorn, ce qui est accepté par le sujet. Le workflow actuel automatise la validation (CI) mais ne déclenche pas de déploiement distant. La cible de déploiement envisagée est décrite dans les perspectives.
 
 ## Documentation du modèle
 
 ### Données d'entraînement
 
-Les modèles ont été entraînés lors du projet précédent de la formation sur le jeu de données RH de Futurisys (1470 collaborateurs), après un travail de feature engineering (variables dérivées décrites plus haut). La cible indique si le collaborateur a quitté l'entreprise.
+Les modèles ont été entraînés lors du projet précédent de la formation sur le jeu de données RH de Futurisys (1470 collaborateurs), après un travail de feature engineering (variables dérivées décrites plus haut). La cible indique si le collaborateur a quitté l'entreprise (environ une personne sur six dans ce jeu de données).
 
 ### Modèles et seuils
 
 Deux modèles sont chargés en mémoire au démarrage depuis `models/` : une régression logistique et un CatBoost optimisé. Les seuils de décision ont été obtenus par optimisation selon trois objectifs RH (F1, F2, F0.5), ce qui donne les trois scénarios décrits plus haut.
 
-### Performances (à compléter avec les résultats du notebook d'entraînement)
+### Performances par scénario
 
-| Scénario | Modèle                    | Seuil | Rappel | Précision | Scénario |
-|----------|---------------------------|-------|--------|--------|----------|
-| `equilibre` | Régression logistique  | 0.62 | 0.596 | 0.538 | F1
-| `prevention_max` | CatBoost          | 0.39 | 0.767 | 0.379 | F2
-| `rdv_cibles` | Régression logistique | 0.78 | 0.383 | 0.643 | F0.5
+| Scénario | Modèle | Seuil | Rappel | Précision | Métrique optimisée |
+|---|---|---|---|---|---|
+| `equilibre` | Régression logistique | 0.62 | 0.596 | 0.538 | F1 |
+| `prevention_max` | CatBoost         | 0.39 | 0.767 | 0.379 | F2 |
+| `rdv_cibles` | Régression logistique | 0.78 | 0.383 | 0.643 | F0.5 |
+
+Lecture : plus le seuil est bas, plus le modèle détecte de départs (rappel élevé) mais plus il génère de fausses alertes (précision faible). Le choix du scénario dépend donc de la stratégie RH.
 
 ## Maintenance du modèle
 
@@ -369,3 +406,26 @@ Ces tables peuvent être interrogées en SQL ou connectées à un outil de visua
 - L'authentification repose sur une clé API unique, sans gestion d'utilisateurs ni de rôles.
 - Le déploiement n'est pas automatisé : le pipeline couvre l'intégration continue.
 - La branche PostgreSQL du code n'est pas exécutée par les tests automatisés.
+- Les clés étrangères ne sont pas contrôlées dans les tests SQLite (désactivées par défaut dans ce moteur).
+
+## Perspectives vers une mise en production
+
+Cette section décrit des évolutions possibles. **Elles ne sont pas réalisées dans la version actuelle.**
+
+**Utilisabilité**
+- Calculer les variables dérivées et l'encodage dans l'API : un RH enverrait les données brutes (poste, salaire, satisfaction) et non les 45 variables déjà calculées. Les médianes par échelon seraient stockées dans un fichier de référence versionné.
+- Proposer une interface adaptée aux RH (formulaire ou import de fichier).
+
+**Déploiement**
+- Conteneuriser l'API (Dockerfile et docker-compose avec PostgreSQL).
+- Héberger l'API et une base PostgreSQL gérée, avec sauvegardes, accessibles en HTTPS.
+- Ajouter un job de déploiement automatique (CD) déclenché après fusion dans `main`.
+
+**Sécurité**
+- Authentification par utilisateur : clés API individuelles stockées sous forme hachée (empreintes), ou comptes avec mots de passe hachés, pour savoir qui a fait quoi.
+- Définir la durée de conservation des données et les procédures RGPD.
+
+**Exploitation**
+- Migrations de base de données avec Alembic pour faire évoluer le schéma sans perte.
+- Surveillance : journaux, alertes et suivi de la dérive du modèle.
+- Tableau de bord de suivi des prédictions pour les équipes RH.
