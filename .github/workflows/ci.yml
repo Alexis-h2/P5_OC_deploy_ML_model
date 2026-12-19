@@ -74,7 +74,7 @@ jobs:
           futurisys-api:ci
 
       - name: Vérification que l'API répond
-        run: curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://localhost:8000/health
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/health
 
       - name: Journaux du conteneur en cas d'échec
         if: failure()
