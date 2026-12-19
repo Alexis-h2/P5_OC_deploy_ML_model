@@ -13,16 +13,17 @@ L'API reçoit les 45 caractéristiques d'un collaborateur et renvoie sa prédict
 5. [Authentification et sécurité](#authentification-et-sécurité)
 6. [Base de données PostgreSQL](#base-de-données-postgresql)
 7. [Lancer l'API](#lancer-lapi)
-8. [Endpoints et exemple d'appel](#endpoints-et-exemple-dappel)
-9. [Traitement et stockage des données](#traitement-et-stockage-des-données)
-10. [Tests et couverture](#tests-et-couverture)
-11. [Environnements](#environnements)
-12. [Workflow Git et CI](#workflow-git-et-ci)
-13. [Documentation du modèle](#documentation-du-modèle)
-14. [Maintenance du modèle](#maintenance-du-modèle)
-15. [Exploitation analytique](#exploitation-analytique)
-16. [Limites du projet](#limites-du-projet)
-17. [Perspectives vers une mise en production](#perspectives-vers-une-mise-en-production)
+8. [## Lancer avec Docker](#lancer-avec-docker)
+9. [Endpoints et exemple d'appel](#endpoints-et-exemple-dappel)
+10. [Traitement et stockage des données](#traitement-et-stockage-des-données)
+11. [Tests et couverture](#tests-et-couverture)
+12. [Environnements](#environnements)
+13. [Workflow Git et CI](#workflow-git-et-ci)
+14. [Documentation du modèle](#documentation-du-modèle)
+15. [Maintenance du modèle](#maintenance-du-modèle)
+16. [Exploitation analytique](#exploitation-analytique)
+17. [Limites du projet](#limites-du-projet)
+18. [Perspectives vers une mise en production](#perspectives-vers-une-mise-en-production)
 
 ## Technologies et choix techniques
 
@@ -198,6 +199,45 @@ Prérequis : PostgreSQL démarré, tables créées, fichier `.env` renseigné.
 - Documentation alternative (ReDoc) : http://127.0.0.1:8000/redoc
 
 Dans Swagger, cliquer sur **Authorize**, saisir la valeur de `API_KEY_P5_AI_OC`, puis tester `POST /predict`.
+
+## Lancer avec Docker
+
+Docker permet de lancer l'API et sa base PostgreSQL avec une seule commande, sans installer Python ni PostgreSQL.
+
+Prérequis : Docker Desktop installé et démarré.
+
+Étape 1 : ajouter dans le fichier `.env` (modèle dans `.env.example`) un mot de passe pour la base du conteneur, distinct de celui de PostgreSQL en local, ainsi que la clé API.
+
+    POSTGRES_PASSWORD=un-mot-de-passe-lettres-et-chiffres
+    API_KEY_P5_AI_OC=une-cle-secrete-longue-et-unique
+
+Étape 2 : construire et lancer les conteneurs.
+
+    docker compose up -d --build
+
+Étape 3 : charger le dataset dans la base du conteneur (une seule fois).
+
+    docker compose exec api python -m scripts_postgreSQL.init_db
+
+Étape 4 : ouvrir Swagger sur http://127.0.0.1:8000/docs.
+
+Commandes utiles :
+
+    docker compose ps            # état des conteneurs
+    docker compose logs -f api   # journaux de l'API
+    docker compose down          # arrêt (les données sont conservées)
+    docker compose down -v       # arrêt et suppression des données
+
+Fonctionnement :
+
+- `Dockerfile` : construit l'image de l'API (Python 3.13, dépendances de `uv.lock`, code, modèles).
+- `docker-compose.yml` : lance l'API et PostgreSQL, les relie par un réseau interne (l'API joint la base par le nom `db`) et conserve les données dans un volume.
+- `.dockerignore` : empêche de copier `.env`, `.git` et les tests dans l'image.
+- La base du conteneur est exposée sur le port 5433 du PC (pour pgAdmin), afin de ne pas entrer en conflit avec un PostgreSQL local sur le port 5432.
+- La CI construit l'image et vérifie que l'API démarre dedans.
+
+Limite : dans le conteneur, l'API se connecte avec l'utilisateur `postgres` (administrateur), car elle crée les tables au démarrage. Il s'agit d'un environnement de démonstration. Le script `scripts_postgreSQL/creer_utilisateur_api.sql` permet de créer l'utilisateur à droits limités `futurisys_api`.
+
 
 ## Endpoints et exemple d'appel
 
