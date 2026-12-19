@@ -1,6 +1,7 @@
 # Déclenche github actions sur les branches main et dev pour les push et pull requests
 # Donne les instructions pour l'installation de uv, Python 3.13 et des dépendances, déclenche Ruff (qualité du code) et Pytest (tests fonctionnels)
 # --cov-report=term-missing rapport de couverture dans le terminal != --cov-report=html rapport de couverture dans un fichier html
+# Job docker : Il construit l'image (docker build), démarre un conteneur avec l'API, appelle /health : prouve que l'API répond
 
 name: CI/CD Pipeline - Futurisys ML API
 
@@ -52,3 +53,29 @@ jobs:
             coverage.xml
           if-no-files-found: error
           retention-days: 30
+  
+  docker-build:
+    name: Build Docker & démarrage de l'API
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v6
+
+      - name: Construction de l'image Docker
+        run: docker build -t futurisys-api:ci .
+
+      - name: Démarrage du conteneur (base SQLite en mémoire)
+        run: >
+          docker run -d --name api-ci -p 8000:8000
+          -e ENVIRONMENT=test
+          -e API_KEY_P5_AI_OC=cle-de-test-ci
+          futurisys-api:ci
+
+      - name: Vérification que l'API répond
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/health
+
+      - name: Journaux du conteneur en cas d'échec
+        if: failure()
+        run: docker logs api-ci

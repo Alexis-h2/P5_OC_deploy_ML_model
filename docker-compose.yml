@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: futurisys_db
+      POSTGRES_USER: postgres
+      # La syntaxe :? arrête compose avec un message si la variable est absente
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    ports:
+      # port du PC : port du conteneur. 5433 évite le conflit avec ton PostgreSQL local (5432)
+      - "5433:5432"
+    volumes:
+      # Les données survivent à l'arrêt du conteneur
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Teste régulièrement si PostgreSQL accepte les connexions
+      test: ["CMD-SHELL", "pg_isready -U postgres -d futurisys_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        # L'API démarre seulement quand la base répond
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: dev
+      # Dans Docker, la base se joint par le nom du service (db), pas par localhost
+      DATABASE_URL_P5_AI_OC: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/futurisys_db
+      API_KEY_P5_AI_OC: ${API_KEY_P5_AI_OC:?Définir API_KEY_P5_AI_OC dans .env}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:
